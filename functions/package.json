@@ -1,0 +1,14 @@
+{
+  "name": "whats_in_my_fridge_functions",
+  "description": "Secure Groq AI Chef backend for What's in My Fridge?",
+  "engines": {
+    "node": "20"
+  },
+  "main": "index.js",
+  "dependencies": {
+    "cors": "^2.8.5",
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.0.0"
+  },
+  "private": true
+}

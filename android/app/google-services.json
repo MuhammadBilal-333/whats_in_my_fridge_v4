@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "377895050198",
+    "project_id": "whats-in-my-fridge-2fc6c",
+    "storage_bucket": "whats-in-my-fridge-2fc6c.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:377895050198:android:7717a7f78639c0e20f2277",
+        "android_client_info": {
+          "package_name": "com.example.whats_in_my_fridge"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDdmwIsbL6POTP--mJPPT3ju6gi4R9ChEA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,29 @@
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "whats-in-my-fridge-2fc6c",
+          "appId": "1:377895050198:android:7717a7f78639c0e20f2277",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "whats-in-my-fridge-2fc6c",
+          "configurations": {
+            "android": "1:377895050198:android:7717a7f78639c0e20f2277",
+            "ios": "1:377895050198:ios:f79c9a4ecb67fc310f2277",
+            "web": "1:377895050198:web:735bd416a207c5190f2277"
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "database": "(default)",
+    "location": "nam5",
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  }
+}
