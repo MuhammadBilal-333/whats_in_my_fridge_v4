@@ -1,4 +1,4 @@
-import 'recipe_image.dart';
+﻿import 'recipe_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
@@ -24,7 +24,7 @@ class RecipeCard extends StatelessWidget {
     final app = context.watch<AppServices>();
     final match = app.match(recipe);
     final isFav = app.isFavorite(recipe);
-    final imageHeight = compact ? 116.0 : 155.0;
+    final imageHeight = compact ? 104.0 : 155.0;
 
     return Card(
       clipBehavior: Clip.antiAlias,

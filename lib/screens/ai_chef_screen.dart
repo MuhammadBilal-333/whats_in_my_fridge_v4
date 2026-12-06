@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../models/recipe.dart';
 import '../services/app_services.dart';
+import '../services/offline_chef.dart';
 import '../services/secure_config.dart';
 
 class AiChefScreen extends StatefulWidget {
@@ -26,10 +27,10 @@ class _AiChefScreenState extends State<AiChefScreen> {
       String.fromEnvironment('AI_CHEF_ENDPOINT', defaultValue: '');
 
   static const _quickPrompts = [
-    'How to make Tea?',
+    'What can I make with my fridge?',
+    'Pakistani Daal Tadka recipe',
     'How to make Chicken Karahi?',
-    'Chicken Biryani recipe',
-    'Quick Egg Omelette',
+    'How to make Chai (Tea)?',
   ];
 
   @override
@@ -40,13 +41,13 @@ class _AiChefScreenState extends State<AiChefScreen> {
       _messages.add({
         'role': 'assistant',
         'text':
-            "I'm ready to help with ${r.name}! Ask me anything about ingredients, quantities, substitutions, or cooking steps.",
+            "I'm ready to help with ${r.name}! Ask me anything about ingredients, substitutions, spice levels, or step-by-step instructions.",
       });
     } else {
       _messages.add({
         'role': 'assistant',
         'text':
-            "Hi! I'm your AI Chef. Ask me how to make ANY dish or drink in the world—like Tea, Chicken Biryani, Karahi, or Pasta—and I'll give you exact ingredients, quantities, and step-by-step instructions!",
+            "Hi! I'm your AI Chef. Ask me how to make any Pakistani, Indian, Asian, or International dish (like Daal, Karahi, Biryani, Tea, or Desserts) — or tell me the 1–3 ingredients in your fridge!",
       });
     }
   }
@@ -67,11 +68,11 @@ class _AiChefScreenState extends State<AiChefScreen> {
     final recentHistory = _messages
         .where((m) => m['role'] == 'user' || m['role'] == 'assistant')
         .toList();
-    // Exclude the just-added user message at the end
     final prior = recentHistory.length > 1
         ? recentHistory.sublist(0, recentHistory.length - 1)
         : <Map<String, String>>[];
-    final trimmedPrior = prior.length > 6 ? prior.sublist(prior.length - 6) : prior;
+    final trimmedPrior =
+        prior.length > 6 ? prior.sublist(prior.length - 6) : prior;
 
     final res = await http
         .post(
@@ -88,11 +89,20 @@ class _AiChefScreenState extends State<AiChefScreen> {
               {
                 'role': 'system',
                 'content':
-                    'You are a friendly, expert culinary AI Chef (like ChatGPT) for the "What\'s in My Fridge?" app. '
-                    'You can answer ANY food, drink, tea/chai, dessert, baking, ingredient substitution, or cooking question from anywhere in the world (Pakistani, Indian, Asian, Italian, Mexican, International, etc.) with NO dataset limitation. '
-                    'Whenever the user asks how to make a dish or drink, ALWAYS respond in clear English with: '
-                    '1) Prep & Cook Time, 2) Exact Ingredients with quantities, 3) Numbered step-by-step instructions, and 4) helpful tips. '
-                    'STRICT GUARDRAIL: If the user asks about something completely unrelated to food, cooking, drinks, or kitchen topics (such as coding, math, politics, or general trivia), politely decline and remind them you only assist with recipes and cooking. '
+                    'You are a world-class culinary AI Chef for the "What\'s in My Fridge?" app. '
+                    'Answer ANY food, drink, tea/chai, dessert, baking, or cooking question worldwide — including ALL Pakistani dishes (every Daal variety like Daal Chana, Daal Mash, Daal Masoor, Daal Moong, Karahi, Nihari, Haleem, Biryani, Pulao, Kebabs, Parathas, Street Food), Indian, Asian, Middle Eastern, Italian, Mexican, and International cuisines. '
+                    'If the user mentions specific fridge ingredients (even just 1 or 2 items like Carrot and Egg), give a practical recipe using ONLY those exact ingredients plus basic pantry oil and spices (do NOT require extra outside main ingredients). '
+                    'FORMATTING RULES (STRICT): NEVER use asterisks (* or **), hashtags (#), or Markdown formatting. Write clean plain text using these exact section headers on their own lines:\n'
+                    'Dish Name\n'
+                    'Prep & Cook Time: ...\n\n'
+                    'Ingredients:\n'
+                    '• Item — Quantity\n\n'
+                    'Step-by-Step Instructions:\n'
+                    'Step 1: ...\n'
+                    'Step 2: ...\n\n'
+                    'Chef Tips:\n'
+                    '• ...\n\n'
+                    'LANGUAGE & GUARDRAIL: Understand both English and Roman Urdu questions (like \'daal mash kaise banayein\' or \'gajar aur anday se kya banayein\') and always reply in clean, stylish English. STRICTLY REFUSE any question unrelated to food, drinks, or cooking (coding, math, politics, movies, general chat) by politely stating you are strictly a recipe & cooking AI Chef. '
                     '$contextNote',
               },
               ...trimmedPrior.map((m) => {
@@ -103,23 +113,23 @@ class _AiChefScreenState extends State<AiChefScreen> {
             ],
           }),
         )
-        .timeout(const Duration(seconds: 40));
+        .timeout(const Duration(seconds: 35));
 
     if (res.statusCode >= 200 && res.statusCode < 300) {
       final data = jsonDecode(res.body);
       final reply = data['choices']?[0]?['message']?['content']?.toString();
       if (reply != null && reply.trim().isNotEmpty) {
-        return reply.trim();
+        return OfflineChef.cleanStylishText(reply);
       }
     }
-    throw Exception('HTTP ${res.statusCode}: ${res.body}');
+    throw Exception('HTTP ${res.statusCode}');
   }
 
   Future<String> _callDirectGroq(String userQuestion, AppServices app) async {
     final contextNote = widget.initialRecipe != null
-        ? 'The user is currently viewing "${widget.initialRecipe!.name}".'
+        ? 'User is viewing "${widget.initialRecipe!.name}".'
         : (app.ingredients.isNotEmpty
-            ? 'For reference, the user currently has these ingredients in their fridge: ${app.ingredients.join(', ')}.'
+            ? 'User fridge ingredients: ${app.ingredients.join(', ')}.'
             : '');
 
     try {
@@ -129,8 +139,14 @@ class _AiChefScreenState extends State<AiChefScreen> {
       try {
         return await _callGroqWithModel(
             'openai/gpt-oss-20b', userQuestion, contextNote);
-      } catch (e2) {
-        return 'Unable to reach live Groq AI Chef right now ($e2). Please check your internet connection and try again.';
+      } catch (_) {
+        // Automatic offline smart chef mode when no internet is available
+        return OfflineChef.offlineReply(
+          userQuestion,
+          app.recipes,
+          app.ingredients,
+          widget.initialRecipe,
+        );
       }
     }
   }
@@ -161,20 +177,26 @@ class _AiChefScreenState extends State<AiChefScreen> {
                 'history': _messages.take(_messages.length - 1).toList(),
               }),
             )
-            .timeout(const Duration(seconds: 40));
+            .timeout(const Duration(seconds: 35));
         if (res.statusCode >= 200 && res.statusCode < 300) {
           final data = jsonDecode(res.body);
-          reply = data['reply']?.toString() ??
-              await _callDirectGroq(text, app);
+          final raw = data['reply']?.toString();
+          reply = raw != null && raw.trim().isNotEmpty
+              ? OfflineChef.cleanStylishText(raw)
+              : await _callDirectGroq(text, app);
         } else {
           reply = await _callDirectGroq(text, app);
         }
       } else {
         reply = await _callDirectGroq(text, app);
       }
-    } catch (e) {
-      reply =
-          'Could not connect to AI Chef ($e). Please check your internet connection.';
+    } catch (_) {
+      reply = OfflineChef.offlineReply(
+        text,
+        app.recipes,
+        app.ingredients,
+        widget.initialRecipe,
+      );
     }
 
     if (!mounted) return;
@@ -195,6 +217,60 @@ class _AiChefScreenState extends State<AiChefScreen> {
         );
       }
     });
+  }
+
+  Widget _buildStylishMessage(String text, bool isUser, bool isDark) {
+    if (isUser) {
+      return Text(text, style: const TextStyle(height: 1.4, fontSize: 13.8));
+    }
+
+    final clean = OfflineChef.cleanStylishText(text);
+    final lines = clean.split('\n');
+    final spans = <TextSpan>[];
+    final baseColor = isDark ? Colors.white : const Color(0xFF18241C);
+    final headerColor = isDark ? const Color(0xFF7BE0A0) : AppColors.darkGreen;
+
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      final trimmed = line.trim();
+      final isHeader = trimmed == 'Ingredients:' ||
+          trimmed == 'Step-by-Step Instructions:' ||
+          trimmed == 'Instructions:' ||
+          trimmed == 'Chef Tips:' ||
+          trimmed == 'Chef Tip:' ||
+          trimmed.startsWith('Prep & Cook Time:') ||
+          (i == 0 && trimmed.isNotEmpty && trimmed.length < 55 && !trimmed.startsWith('Hi!'));
+
+      final stepMatch = RegExp(r'^(Step \d+:)(.*)$').firstMatch(trimmed);
+
+      if (stepMatch != null) {
+        spans.add(TextSpan(
+          text: stepMatch.group(1),
+          style: TextStyle(
+            fontWeight: FontWeight.w800,
+            color: headerColor,
+            fontSize: 13.8,
+            height: 1.45,
+          ),
+        ));
+        spans.add(TextSpan(
+          text: '${stepMatch.group(2)}${i < lines.length - 1 ? '\n' : ''}',
+          style: TextStyle(color: baseColor, fontSize: 13.8, height: 1.45),
+        ));
+      } else {
+        spans.add(TextSpan(
+          text: '$line${i < lines.length - 1 ? '\n' : ''}',
+          style: TextStyle(
+            fontWeight: isHeader ? FontWeight.w800 : FontWeight.w400,
+            color: isHeader ? headerColor : baseColor,
+            fontSize: isHeader ? 14.3 : 13.8,
+            height: 1.45,
+          ),
+        ));
+      }
+    }
+
+    return RichText(text: TextSpan(children: spans));
   }
 
   @override
@@ -272,7 +348,7 @@ class _AiChefScreenState extends State<AiChefScreen> {
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 14, vertical: 12),
-                          constraints: const BoxConstraints(maxWidth: 295),
+                          constraints: const BoxConstraints(maxWidth: 305),
                           decoration: BoxDecoration(
                             color: isUser
                                 ? (isDark
@@ -293,10 +369,8 @@ class _AiChefScreenState extends State<AiChefScreen> {
                                         : AppColors.borderLight,
                                   ),
                           ),
-                          child: Text(
-                            m['text'] ?? '',
-                            style: const TextStyle(height: 1.4, fontSize: 13.8),
-                          ),
+                          child: _buildStylishMessage(
+                              m['text'] ?? '', isUser, isDark),
                         ),
                       ),
                     ],
@@ -351,7 +425,7 @@ class _AiChefScreenState extends State<AiChefScreen> {
                       minLines: 1,
                       maxLines: 3,
                       decoration: InputDecoration(
-                        hintText: 'Ask how to make any dish or drink...',
+                        hintText: 'Ask for any dish or fridge combo...',
                         contentPadding: const EdgeInsets.symmetric(
                             horizontal: 18, vertical: 12),
                         border: OutlineInputBorder(

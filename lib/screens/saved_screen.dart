@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../services/app_services.dart';
@@ -98,7 +98,7 @@ class _SavedScreenState extends State<SavedScreen> {
                 crossAxisCount: 2,
                 crossAxisSpacing: 12,
                 mainAxisSpacing: 12,
-                childAspectRatio: 0.74,
+                childAspectRatio: 0.68,
               ),
               itemBuilder: (context, i) => RecipeCard(
                 recipe: list[i],

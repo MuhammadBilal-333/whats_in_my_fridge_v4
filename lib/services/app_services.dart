@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/recipe.dart';
 import 'local_db.dart';
+import 'offline_chef.dart';
 
 class AppServices extends ChangeNotifier {
   AppServices._();
@@ -17,7 +18,7 @@ class AppServices extends ChangeNotifier {
   bool firebaseReady = false;
   bool isSignedIn = false;
   bool guestMode = false;
-  String displayName = 'Ayesha Khan';
+  String displayName = 'John';
   String email = '';
   String? photoUrl;
   ThemeMode themeMode = ThemeMode.light;
@@ -45,6 +46,8 @@ class AppServices extends ChangeNotifier {
 
     notificationsEnabled = prefs!.getBool('notificationsEnabled') ?? true;
     photoUrl = prefs!.getString('localPhotoPath');
+    final savedGuest = prefs!.getString('guestDisplayName');
+    if (savedGuest == null || savedGuest == 'Ayesha Khan' || savedGuest == 'Aisha Khan') { await prefs!.setString('guestDisplayName', 'John'); }
 
     final raw = await rootBundle.loadString('assets/data/recipes.json');
     recipes = (jsonDecode(raw) as List)
@@ -84,7 +87,7 @@ class AppServices extends ChangeNotifier {
         }
       }
 
-      ingredients = ['Egg', 'Tomato', 'Onion', 'Garlic', 'Pasta'];
+      ingredients = ['Egg', 'Tomato', 'Onion'];
 
       await LocalDb.instance.saveAllFavorites(favorites);
       await LocalDb.instance.saveHistory(historyEntries);
@@ -112,6 +115,8 @@ class AppServices extends ChangeNotifier {
           .whereType<HistoryEntry>()
           .toList();
     }
+
+    OfflineChef.registerCatalog(recipes);
 
     if (firebaseReady) {
       final user = FirebaseAuth.instance.currentUser;
@@ -150,6 +155,8 @@ class AppServices extends ChangeNotifier {
   }
 
   Future<String?> signIn(String email, String password) async {
+    OfflineChef.registerCatalog(recipes);
+
     if (firebaseReady) {
       try {
         final c = await FirebaseAuth.instance.signInWithEmailAndPassword(
@@ -166,7 +173,6 @@ class AppServices extends ChangeNotifier {
       }
     }
 
-    // Offline SQLite fallback for university/no-internet demos
     final local = await LocalDb.instance.getLocalUser(email);
     if (local != null && local['password'] == password) {
       isSignedIn = true;
@@ -182,6 +188,8 @@ class AppServices extends ChangeNotifier {
 
   Future<String?> signUp(String name, String email, String password) async {
     await LocalDb.instance.saveLocalUser(name, email, password);
+    OfflineChef.registerCatalog(recipes);
+
     if (firebaseReady) {
       try {
         final c = await FirebaseAuth.instance.createUserWithEmailAndPassword(
@@ -200,7 +208,6 @@ class AppServices extends ChangeNotifier {
       }
     }
 
-    // Offline SQLite account creation when no internet is available
     isSignedIn = true;
     guestMode = false;
     displayName = name.trim();
@@ -213,7 +220,7 @@ class AppServices extends ChangeNotifier {
   void continueAsGuest() {
     guestMode = true;
     isSignedIn = true;
-    displayName = prefs?.getString('guestDisplayName') ?? 'Ayesha Khan';
+    displayName = prefs?.getString('guestDisplayName') ?? 'John';
     email = 'guest@whatsinmyfridge.app';
     photoUrl = prefs?.getString('localPhotoPath');
     notifyListeners();
@@ -241,7 +248,7 @@ class AppServices extends ChangeNotifier {
     }
     isSignedIn = false;
     guestMode = false;
-    displayName = 'Ayesha Khan';
+    displayName = 'John';
     email = '';
     notifyListeners();
   }
@@ -319,8 +326,23 @@ class AppServices extends ChangeNotifier {
     notifyListeners();
   }
 
+  static const Map<String, String> _desiAliases = {
+    'aloo': 'potato', 'alu': 'potato', 'matar': 'pea', 'mutter': 'pea',
+    'gajar': 'carrot', 'anda': 'egg', 'anday': 'egg', 'pyaz': 'onion',
+    'pyaaz': 'onion', 'tamatar': 'tomato', 'daal': 'lentil', 'dal': 'lentil',
+    'gosht': 'beef', 'mutton': 'beef', 'qeema': 'beef', 'keema': 'beef',
+    'bhindi': 'okra', 'palak': 'spinach', 'chawal': 'rice', 'doodh': 'milk',
+    'murghi': 'chicken', 'dahi': 'yogurt', 'lehsan': 'garlic', 'adrak': 'ginger',
+    'mirch': 'chili', 'chana': 'chickpea', 'choley': 'chickpea', 'chai': 'tea',
+    'suji': 'semolina', 'besan': 'gram flour', 'aata': 'flour', 'roti': 'flour',
+  };
+
   String _norm(String s) {
     var clean = s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9 ]'), '').trim();
+    if (_desiAliases.containsKey(clean)) return _desiAliases[clean]!;
+    for (final entry in _desiAliases.entries) {
+      if (clean == entry.key) return entry.value;
+    }
     if (clean.endsWith('es') && clean.length > 4) {
       clean = clean.substring(0, clean.length - 2);
     } else if (clean.endsWith('s') && clean.length > 3) {
@@ -341,67 +363,69 @@ class AppServices extends ChangeNotifier {
     return false;
   }
 
-  bool _hasCoreStapleIfRequired(Recipe r, Set<String> userNorms) {
-    final title = r.name.toLowerCase();
-    bool hasAny(List<String> keys) => keys.any(
-          (k) => userNorms.any((u) => u.contains(k) || k.contains(u)),
-        );
-
-    if (title.contains('biryani') ||
-        title.contains('pulao') ||
-        title.contains('fried rice')) {
-      return hasAny(['rice', 'basmati']);
-    }
-    if (title.contains('pasta') || title.contains('spaghetti')) {
-      return hasAny(['pasta', 'spaghetti', 'penne', 'macaroni']);
-    }
-    if (title.contains('omelette')) {
-      return hasAny(['egg']);
-    }
-    if (title.contains('paratha') || title.contains('naan')) {
-      return hasAny(['flour', 'wheat', 'potato', 'dough']);
-    }
-    if (title.contains('taco')) {
-      return hasAny(['tortilla', 'beef', 'chicken', 'taco']);
-    }
-    return true;
-  }
-
+  /// Matches only main (non-pantry-spice) ingredients so basic salt/oil/spices
+  /// never block a recipe from being 100% ready.
   ({int matched, int missing, double percent, List<String> missingNames}) match(
       Recipe r) {
     final have = ingredients.map(_norm).toSet();
-    final names = r.ingredients.map((e) => e.name).toList();
-    final matched = names.where((n) => _ingredientMatches(n, have)).length;
-    final missing = names.where((n) => !_ingredientMatches(n, have)).toList();
+    final mainNames = r.ingredients
+        .map((e) => e.name)
+        .where((n) => !OfflineChef.isPantryBasic(n))
+        .toList();
+    final checkList = mainNames.isNotEmpty
+        ? mainNames
+        : r.ingredients.map((e) => e.name).toList();
+
+    final matched = checkList.where((n) => _ingredientMatches(n, have)).length;
+    final missing =
+        checkList.where((n) => !_ingredientMatches(n, have)).toList();
     return (
       matched: matched,
       missing: missing.length,
-      percent: names.isEmpty ? 0 : (matched / names.length) * 100,
+      percent: checkList.isEmpty ? 0 : (matched / checkList.length) * 100,
       missingNames: missing,
     );
   }
 
-  List<Recipe> get recommendations {
-    if (ingredients.isEmpty) return recipes.take(10).toList();
-    final have = ingredients.map(_norm).toSet();
-    final minMatches = ingredients.length >= 2 ? 2 : 1;
-
-    final list = recipes.where((r) {
+  /// Recipes that can be cooked RIGHT NOW with 0 outside main ingredients.
+  List<Recipe> get readyNowRecipes {
+    if (ingredients.isEmpty) return [];
+    final exact = recipes.where((r) {
       final m = match(r);
-      if (m.matched < minMatches && m.percent < 40) return false;
-      return _hasCoreStapleIfRequired(r, have) || m.percent >= 60;
+      return m.matched > 0 && m.missing == 0;
     }).toList();
+    exact.sort((a, b) => match(b).matched.compareTo(match(a).matched));
+    return exact;
+  }
 
-    list.sort((a, b) {
+  /// Close matches from the 107-recipe dataset missing at most 2 outside items.
+  List<Recipe> get nearMatchRecipes {
+    if (ingredients.isEmpty) return [];
+    final close = recipes.where((r) {
+      final m = match(r);
+      return m.matched > 0 && m.missing >= 1 && m.missing <= 2;
+    }).toList();
+    close.sort((a, b) {
       final ma = match(a);
       final mb = match(b);
-      final cmpPercent = mb.percent.compareTo(ma.percent);
-      if (cmpPercent != 0) return cmpPercent;
-      final cmpMatched = mb.matched.compareTo(ma.matched);
-      if (cmpMatched != 0) return cmpMatched;
-      return ma.missing.compareTo(mb.missing);
+      final cmpMissing = ma.missing.compareTo(mb.missing);
+      if (cmpMissing != 0) return cmpMissing;
+      return mb.percent.compareTo(ma.percent);
     });
-    return list;
+    return close;
+  }
+
+  /// Instant offline custom recipe built strictly from the user's fridge items.
+  Recipe? get customFridgeRecipe =>
+      ingredients.isEmpty ? null : OfflineChef.buildExactFridgeRecipe(ingredients);
+
+  List<Recipe> get recommendations {
+    if (ingredients.isEmpty) return recipes.take(10).toList();
+    final exactMatches = readyNowRecipes;
+    return <Recipe>[
+      ...exactMatches,
+      if (customFridgeRecipe != null) customFridgeRecipe!,
+    ];
   }
 
   void toggleFavorite(Recipe r) {
@@ -483,3 +507,4 @@ class AppServices extends ChangeNotifier {
 
   List<Recipe> get historyRecipes => historyItems.map((e) => e.recipe).toList();
 }
+

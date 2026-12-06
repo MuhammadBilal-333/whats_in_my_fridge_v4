@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../services/app_services.dart';
 import '../screens/splash_screen.dart';
@@ -19,6 +19,10 @@ class FridgeApp extends StatelessWidget {
             themeMode: app.themeMode,
             theme: AppTheme.light(),
             darkTheme: AppTheme.dark(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(textScaler: MediaQuery.of(context).textScaler.clamp(minScaleFactor: 0.85, maxScaleFactor: 1.12)),
+              child: child ?? const SizedBox.shrink(),
+            ),
             home: const SplashScreen(),
           );
         },

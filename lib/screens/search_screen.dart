@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../models/recipe.dart';
@@ -30,6 +30,21 @@ class _SearchScreenState extends State<SearchScreen> {
     'Egg',
   ];
 
+  static const _filterChips = [
+    'All',
+    'Breakfast',
+    'Main Course',
+    'Snack',
+    'Salad',
+    'Healthy',
+    'Dessert',
+    'Quick',
+    'Vegetarian',
+    'Pakistani',
+    'Indian',
+    'Asian',
+  ];
+
   @override
   void dispose() {
     _searchCtrl.dispose();
@@ -48,6 +63,14 @@ class _SearchScreenState extends State<SearchScreen> {
             r.dietary.any((d) => d.toLowerCase().contains('healthy'));
       case 'Vegetarian':
         return r.dietary.any((d) => d.toLowerCase().contains('vegetarian'));
+      case 'Breakfast':
+        return r.category == 'Breakfast';
+      case 'Main Course':
+        return r.category == 'Main Course';
+      case 'Snack':
+        return r.category == 'Snack';
+      case 'Salad':
+        return r.category == 'Salad';
       case 'Dessert':
         return r.category == 'Dessert';
       case 'Pakistani':
@@ -184,7 +207,38 @@ class _SearchScreenState extends State<SearchScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: _filterChips.map((f) {
+                          final active = _selectedCategory == f;
+                          return Padding(
+                            padding: const EdgeInsets.only(right: 6),
+                            child: ChoiceChip(
+                              label: Text(
+                                f,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: active
+                                      ? Colors.white
+                                      : AppColors.darkGreen,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              selected: active,
+                              selectedColor: AppColors.primaryGreen,
+                              backgroundColor: AppColors.mintSoft,
+                              side: BorderSide.none,
+                              showCheckmark: false,
+                              onSelected: (_) =>
+                                  setState(() => _selectedCategory = f),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     GridView.builder(
                       shrinkWrap: true,
                       physics: const NeverScrollableScrollPhysics(),
@@ -361,7 +415,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     crossAxisCount: 2,
                     crossAxisSpacing: 12,
                     mainAxisSpacing: 12,
-                    childAspectRatio: 0.72,
+                    childAspectRatio: 0.68,
                   ),
                 ),
               ),

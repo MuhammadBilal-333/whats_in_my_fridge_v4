@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../core/theme.dart';
 import '../services/app_services.dart';
+import '../services/offline_chef.dart';
 import '../widgets/recipe_card.dart';
 import 'ai_chef_screen.dart';
 import 'history_screen.dart';
@@ -58,6 +59,227 @@ class _HomeScreenState extends State<HomeScreen> {
       return NetworkImage(photo);
     }
     return FileImage(File(photo));
+  }
+
+  int _surpriseComboIdx = 0;
+
+  static const List<List<String>> _surpriseCombos = [
+    // Pakistani & Desi Classics
+    ['Chicken', 'Tomato', 'Yogurt', 'Ginger', 'Garlic'],
+    ['Aloo', 'Matar'],
+    ['Beef', 'Potato'],
+    ['Chicken', 'Rice', 'Yogurt'],
+    ['Chickpeas', 'Onion', 'Tomato'],
+    ['Okra', 'Onion'],
+    ['Lentils', 'Garlic'],
+    ['Aloo', 'Palak'],
+    ['Beef', 'Spinach'],
+    ['Cauliflower', 'Potato'],
+    ['Eggplant', 'Tomato'],
+    ['Chicken', 'Cream', 'Butter'],
+    ['Mutton', 'Tomato', 'Garlic'],
+    ['Minced Beef', 'Peas'],
+    ['Minced Beef', 'Potato'],
+    ['Potato', 'Egg'],
+    ['Flour', 'Potato'],
+    ['Chickpeas', 'Rice'],
+    ['Yogurt', 'Gram Flour', 'Onion'],
+    ['Chicken', 'Capsicum', 'Onion'],
+    ['Bitter Gourd', 'Beef'],
+    ['Turnip', 'Beef'],
+    ['Lentils', 'Rice'],
+    ['Lentils', 'Spinach'],
+    ['Chicken', 'Corn', 'Egg'],
+    ['Fish', 'Lemon', 'Garlic'],
+    ['Carrot', 'Peas'],
+    ['Potato', 'Onion'],
+    ['Egg', 'Onion'],
+    ['Tomato', 'Onion'],
+
+    // Indian & Bangladeshi Favorites
+    ['Paneer', 'Spinach'],
+    ['Paneer', 'Capsicum', 'Tomato'],
+    ['Black Lentils', 'Butter', 'Cream'],
+    ['Kidney Beans', 'Rice'],
+    ['Chicken', 'Butter', 'Cream', 'Tomato'],
+    ['Potato', 'Peas', 'Flour'],
+    ['Egg', 'Tomato', 'Onion'],
+    ['Fish', 'Tomato', 'Onion'],
+    ['Rice', 'Lentils', 'Ghee'],
+    ['Potato', 'Mustard Oil', 'Onion'],
+
+    // Asian & Middle Eastern
+    ['Noodles', 'Cabbage', 'Carrot'],
+    ['Chicken', 'Rice', 'Egg', 'Soy Sauce'],
+    ['Shrimp', 'Noodles', 'Peanut'],
+    ['Chicken', 'Coconut Milk', 'Basil'],
+    ['Tofu', 'Broccoli', 'Soy Sauce'],
+    ['Chickpeas', 'Tahini', 'Lemon'],
+    ['Chicken', 'Pita Bread', 'Garlic'],
+    ['Egg', 'Tomato', 'Capsicum'],
+    ['Beef', 'Rice', 'Soy Sauce'],
+    ['Mushroom', 'Broccoli', 'Garlic'],
+
+    // Breakfast, Snacks, Italian & Mexican
+    ['Bread', 'Egg'],
+    ['Bread', 'Chicken'],
+    ['Bread', 'Cheese'],
+    ['Pasta', 'Cheese', 'Garlic'],
+    ['Pasta', 'Tomato', 'Basil'],
+    ['Minced Beef', 'Taco Shells', 'Cheese'],
+    ['Tortilla', 'Chicken', 'Cheese'],
+    ['Carrot', 'Egg'],
+
+    // Traditional Desserts & Drinks
+    ['Milk', 'Rice'],
+    ['Milk', 'Carrot'],
+    ['Milk', 'Banana'],
+    ['Milk', 'Mango', 'Yogurt'],
+  ];
+
+  void _applySurpriseIngredients(AppServices app) {
+    final nextIdx = Random().nextInt(_surpriseCombos.length);
+    _surpriseComboIdx = (nextIdx == _surpriseComboIdx)
+        ? (nextIdx + 1) % _surpriseCombos.length
+        : nextIdx;
+    final combo = _surpriseCombos[_surpriseComboIdx];
+    app.clearIngredients();
+    for (final item in combo) {
+      app.addIngredient(item);
+    }
+  }
+
+  void _showGeneratedRecipePopup(BuildContext context, AppServices app) {
+    if (app.ingredients.isEmpty) {
+      _applySurpriseIngredients(app);
+    }
+    var variant = 0;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+      ),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final generated = OfflineChef.buildRecipeVariant(app.ingredients, variant: variant);
+            return DraggableScrollableSheet(
+          initialChildSize: 0.82,
+          minChildSize: 0.55,
+          maxChildSize: 0.94,
+          expand: false,
+          builder: (ctx, scrollCtrl) {
+            return ListView(
+              controller: scrollCtrl,
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
+              children: [
+                Text(
+                  generated.name,
+                  style: Theme.of(ctx).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  '${generated.totalTime} min • ${generated.difficulty} • ${generated.servings} servings • ${generated.cuisine}',
+                  style: const TextStyle(color: AppColors.textMuted, fontSize: 13.5, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  'Ingredients',
+                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 8),
+                ...generated.ingredients.map(
+                  (ing) => Container(
+                    margin: const EdgeInsets.only(bottom: 7),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: Theme.of(ctx).cardColor,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.borderLight),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.check_circle_rounded, size: 18, color: AppColors.primaryGreen),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(ing.name, style: const TextStyle(fontWeight: FontWeight.w600))),
+                        Text(ing.quantity, style: const TextStyle(color: AppColors.textMuted, fontSize: 12.5)),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  'Step-by-Step Instructions',
+                  style: Theme.of(ctx).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 8),
+                ...List.generate(
+                  generated.instructions.length,
+                  (i) => Container(
+                    margin: const EdgeInsets.only(bottom: 9),
+                    padding: const EdgeInsets.all(13),
+                    decoration: BoxDecoration(
+                      color: Theme.of(ctx).cardColor,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.borderLight),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        CircleAvatar(
+                          radius: 13,
+                          backgroundColor: AppColors.primaryGreen,
+                          child: Text('${i + 1}', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(child: Text(generated.instructions[i], style: const TextStyle(height: 1.42))),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  height: 50,
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      Navigator.push(context, MaterialPageRoute(builder: (_) => CookingModeScreen(recipe: generated)));
+                    },
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: const Text('Start Cooking Mode'),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: SizedBox(
+                        height: 46,
+                        child: OutlinedButton.icon(
+                          onPressed: () => setSheetState(() => variant++),
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: const Text('Try Another Idea'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      height: 46,
+                      child: OutlinedButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+                    ),
+                  ],
+                ),
+              ],
+            );
+          },
+        );
+          },
+        );
+      },
+    );
   }
 
   void _openFridgeSheet(BuildContext context, AppServices app) {
@@ -178,7 +400,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final app = context.watch<AppServices>();
     final firstName = app.displayName.trim().isEmpty
-        ? 'Ayesha'
+        ? 'John'
         : app.displayName.trim().split(' ').first;
     final recs = app.recommendations;
     final avatar = _resolveAvatar(app.photoUrl);
@@ -389,6 +611,34 @@ class _HomeScreenState extends State<HomeScreen> {
                           )
                           .toList(),
                     ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: SizedBox(
+                            height: 44,
+                            child: FilledButton.icon(
+                              onPressed: () => _showGeneratedRecipePopup(context, app),
+                              icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
+                              label: const Text('Generate Recipe', maxLines: 1, overflow: TextOverflow.ellipsis),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          flex: 2,
+                          child: SizedBox(
+                            height: 44,
+                            child: OutlinedButton.icon(
+                              onPressed: () => _applySurpriseIngredients(app),
+                              icon: const Icon(Icons.shuffle_rounded, size: 17),
+                              label: const Text('Surprise', maxLines: 1, overflow: TextOverflow.ellipsis),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ],
                 ],
               ),
@@ -401,7 +651,7 @@ class _HomeScreenState extends State<HomeScreen> {
               crossAxisCount: 2,
               crossAxisSpacing: 12,
               mainAxisSpacing: 12,
-              childAspectRatio: 1.55,
+              childAspectRatio: 1.25,
               children: [
                 _QuickActionTile(
                   title: 'Surprise Me',
@@ -454,13 +704,17 @@ class _HomeScreenState extends State<HomeScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  app.ingredients.isEmpty
-                      ? 'Recommended Recipes'
-                      : 'Recipes You Can Make (${recs.length})',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
+                Expanded(
+                  child: Text(
+                    app.ingredients.isEmpty
+                        ? 'Recommended Recipes'
+                        : 'Recipes You Can Make (${recs.length})',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
                 ),
                 TextButton(
                   onPressed: () => MainShell.of(context)?.switchTab(1),
@@ -526,14 +780,16 @@ class _QuickActionTile extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(18),
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(icon, color: iconColor, size: 28),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Text(
                 title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       fontWeight: FontWeight.w700,
